@@ -1,5 +1,5 @@
 import { Flex, IconButton, Select, TextField } from "@radix-ui/themes";
-import { ArrowDown, ArrowUp, Cog, ListFilter, Mountain, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Cog, Grid3X3, List, ListFilter, Mountain, Search, X } from "lucide-react";
 import { APP_BASE_URL } from "../lib/app.js";
 import { SORT_COLUMNS } from "../lib/catalog.js";
 import MultipleSearchDialog from "./MultipleSearchDialog.jsx";
@@ -27,6 +27,7 @@ export default function CatalogToolbar({
   onSetFilterChange,
   onSortColumnChange,
   onSortDirectionToggle,
+  onViewModeChange,
   query,
   setCodes,
   setFilter,
@@ -34,6 +35,7 @@ export default function CatalogToolbar({
   sort,
   multipleSearchActive,
   multipleSearchText,
+  viewMode,
 }) {
   return (
     <Flex align="end" className="catalog-toolbar" gap="4" justify="between" wrap="wrap">
@@ -179,6 +181,29 @@ export default function CatalogToolbar({
               />
             </button>
           </div>
+        </div>
+
+        <div aria-label="Card view" className="view-mode-toggle" role="group">
+          <button
+            aria-label="List view"
+            aria-pressed={viewMode === "list"}
+            className="view-mode-button"
+            onClick={() => onViewModeChange("list")}
+            title="List view"
+            type="button"
+          >
+            <List aria-hidden="true" size={17} strokeWidth={2.25} />
+          </button>
+          <button
+            aria-label="Grid view"
+            aria-pressed={viewMode === "grid"}
+            className="view-mode-button"
+            onClick={() => onViewModeChange("grid")}
+            title="Grid view"
+            type="button"
+          >
+            <Grid3X3 aria-hidden="true" size={17} strokeWidth={2.25} />
+          </button>
         </div>
       </div>
     </Flex>

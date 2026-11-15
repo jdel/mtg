@@ -17,6 +17,7 @@ export default function CardResults({
   onSort,
   selected,
   sort,
+  viewMode,
 }) {
   if (cards.length === 0) return <EmptyResults onClearFilters={onClearFilters} />;
 
@@ -24,6 +25,8 @@ export default function CardResults({
     <>
       {isMobile ? (
         <MobileCardList cards={cards} onPreviewOpen={onPreviewOpen} onSelect={onSelect} selected={selected} />
+      ) : viewMode === "grid" ? (
+        <DesktopCardGrid cards={cards} onSelect={onSelect} selected={selected} />
       ) : (
         <DesktopCardTable
           cards={cards}
@@ -37,6 +40,50 @@ export default function CardResults({
       )}
       {hasMoreResults && <div aria-hidden="true" className="load-more-sentinel" ref={loadMoreRef} />}
     </>
+  );
+}
+
+function DesktopCardGrid({ cards, onSelect, selected }) {
+  return (
+    <div aria-label="Cards" className="desktop-card-grid" role="group">
+      {cards.map((card) => {
+        const key = cardKey(card);
+        const isSelected = selected.has(key);
+        return (
+          <button
+            aria-label={`${isSelected ? "Remove" : "Add"} ${card.name}, ${card.language.toUpperCase()}${card.foil ? ", foil" : ""}`}
+            aria-pressed={isSelected}
+            className="grid-card"
+            data-tour="card-row"
+            key={key}
+            onClick={() => onSelect(card, !isSelected)}
+            type="button"
+          >
+            <img
+              alt={card.name}
+              height="340"
+              loading="lazy"
+              src={`${APP_BASE_URL}${card.image}`}
+              width="244"
+            />
+            <span aria-hidden="true" className="grid-card-overlay">
+              {card.foil && (
+                <span className="grid-card-badge grid-card-foil-badge">
+                  <img
+                    alt=""
+                    className="grid-card-foil-icon"
+                    src={`${APP_BASE_URL}symbols/foil.png`}
+                  />
+                </span>
+              )}
+              <Badge className="grid-card-badge grid-card-language" color="gray" highContrast>
+                {card.language.toUpperCase()}
+              </Badge>
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

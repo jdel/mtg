@@ -30,6 +30,8 @@ After the GitHub actions has finished running, the page will be available at htt
 
 The Searching view is available directly at https://<username>.github.io/mtg/searching/
 
+On desktop, use the view switch beside the filters to choose between the card list and image grid. The selected view is remembered across visits. The search and filter controls remain visible while scrolling, and Trading and Searching retain independent scroll positions when switching between them.
+
 ## Local development
 
 Local development requires Node.js 20.19 or newer on Node 20, or Node.js 22.12 or newer. After cloning the repository, run:

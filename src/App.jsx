@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Heading, Text, Theme } from "@radix-ui/themes";
 import CardImageDialog from "./components/CardImageDialog.jsx";
 import CardResults from "./components/CardResults.jsx";
@@ -20,6 +20,7 @@ const TRADING_CATALOG_URL = `${APP_BASE_URL}data/trading.json`;
 const SEARCHING_CATALOG_URL = `${APP_BASE_URL}data/searching.json`;
 const CONFIG_URL = `${APP_BASE_URL}config.json`;
 const THEME_STORAGE_KEY = "mtg-card-list-theme";
+const VIEW_MODE_STORAGE_KEY = "mtg-card-list-view-mode";
 const TRADING_SELECTION_STORAGE_KEY = "mtg-card-list-trading-selection";
 const SEARCHING_SELECTION_STORAGE_KEY = "mtg-card-list-searching-selection";
 const PREVIEW_WIDTH = 244;
@@ -37,6 +38,11 @@ function preferredAppearance() {
 
 function isMobileViewport() {
   return window.matchMedia(COMPACT_VIEW_QUERY).matches;
+}
+
+function preferredViewMode() {
+  const savedViewMode = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+  return savedViewMode === "grid" ? "grid" : "list";
 }
 
 function storedSelection(cardKeys, storageKey) {
@@ -157,9 +163,12 @@ function Catalog({ email, searchingCards, tradingCards }) {
   const [preview, setPreview] = useState(null);
   const [imagePreviewCard, setImagePreviewCard] = useState(null);
   const [isMobile, setIsMobile] = useState(isMobileViewport);
-  const [loadedResults, setLoadedResults] = useState({ key: "", count: RESULT_BATCH_SIZE });
+  const [viewMode, setViewMode] = useState(preferredViewMode);
+  const [loadedResults, setLoadedResults] = useState({});
   const [tour, setTour] = useState(null);
   const loadMoreRef = useRef(null);
+  const pendingScrollModeRef = useRef(null);
+  const scrollPositionsRef = useRef({ searching: 0, trading: 0 });
 
   const isSearching = catalogMode === "searching";
   const cards = isSearching ? searchingCards : tradingCards;
@@ -209,6 +218,11 @@ function Catalog({ email, searchingCards, tradingCards }) {
     setImagePreviewCard(null);
   }, [catalogMode]);
 
+  useEffect(() => {
+    setPreview(null);
+    window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
+  }, [viewMode]);
+
   const visibleCards = useMemo(
     () => sortCards(
       cards.filter(
@@ -239,7 +253,7 @@ function Catalog({ email, searchingCards, tradingCards }) {
     sort.column,
     sort.direction,
   ].join("\u0000");
-  const loadedCount = loadedResults.key === resultKey ? loadedResults.count : RESULT_BATCH_SIZE;
+  const loadedCount = loadedResults[resultKey] ?? RESULT_BATCH_SIZE;
   const renderedCards = visibleCards.slice(0, loadedCount);
   const hasMoreResults = renderedCards.length < visibleCards.length;
   const activeSelectedCards = cards.filter((card) => selected.has(cardKey(card)));
@@ -258,10 +272,10 @@ function Catalog({ email, searchingCards, tradingCards }) {
       ([entry]) => {
         if (!entry.isIntersecting) return;
         setLoadedResults((current) => {
-          const currentCount = current.key === resultKey ? current.count : RESULT_BATCH_SIZE;
+          const currentCount = current[resultKey] ?? RESULT_BATCH_SIZE;
           return {
-            key: resultKey,
-            count: Math.min(currentCount + RESULT_BATCH_SIZE, visibleCards.length),
+            ...current,
+            [resultKey]: Math.min(currentCount + RESULT_BATCH_SIZE, visibleCards.length),
           };
         });
       },
@@ -271,6 +285,13 @@ function Catalog({ email, searchingCards, tradingCards }) {
     observer.observe(target);
     return () => observer.disconnect();
   }, [hasMoreResults, isMobile, resultKey, visibleCards.length]);
+
+  useLayoutEffect(() => {
+    if (pendingScrollModeRef.current !== catalogMode) return;
+
+    pendingScrollModeRef.current = null;
+    window.scrollTo({ top: scrollPositionsRef.current[catalogMode] });
+  }, [catalogMode]);
 
   function toggleSort(column) {
     setSort((current) => ({
@@ -340,6 +361,13 @@ function Catalog({ email, searchingCards, tradingCards }) {
     setCardFilters(new Set());
   }
 
+  function switchCatalogMode() {
+    const nextMode = isSearching ? "trading" : "searching";
+    scrollPositionsRef.current[catalogMode] = window.scrollY;
+    pendingScrollModeRef.current = nextMode;
+    setCatalogMode(nextMode);
+  }
+
   function startTour() {
     setTour({
       stepIndex: 0,
@@ -361,7 +389,7 @@ function Catalog({ email, searchingCards, tradingCards }) {
     setSetFilter("");
     setFoilOnly(false);
     setCardFilters(new Set());
-    setLoadedResults({ key: "", count: RESULT_BATCH_SIZE });
+    setLoadedResults({});
     setPreview(null);
     setImagePreviewCard(null);
   }
@@ -456,7 +484,7 @@ function Catalog({ email, searchingCards, tradingCards }) {
         isSearching={isSearching}
         mailto={mailto}
         onClearSelection={() => setSelected(new Set())}
-        onModeChange={() => setCatalogMode(isSearching ? "trading" : "searching")}
+        onModeChange={switchCatalogMode}
         onRemoveMessageCard={removeMessageCard}
         onStartTour={startTour}
         onToggleAppearance={toggleAppearance}
@@ -479,6 +507,7 @@ function Catalog({ email, searchingCards, tradingCards }) {
               onSetFilterChange={setSetFilter}
               onSortColumnChange={changeSortColumn}
               onSortDirectionToggle={() => toggleSort(sort.column)}
+              onViewModeChange={setViewMode}
               query={query}
               setCodes={setCodes}
               setFilter={setFilter}
@@ -486,6 +515,7 @@ function Catalog({ email, searchingCards, tradingCards }) {
               sort={sort}
               multipleSearchActive={multipleSearchQueries !== null}
               multipleSearchText={multipleSearchText}
+              viewMode={viewMode}
             />
             <CardResults
               cards={renderedCards}
@@ -500,13 +530,14 @@ function Catalog({ email, searchingCards, tradingCards }) {
               onSort={toggleSort}
               selected={selected}
               sort={sort}
+              viewMode={viewMode}
             />
           </section>
         </main>
         <SiteFooter />
       </div>
 
-      {preview && (
+      {preview && viewMode === "list" && (
         <div aria-hidden="true" className="card-preview" style={{ left: preview.left, top: preview.top }}>
           <img
             alt=""
