@@ -29,6 +29,28 @@ const PREVIEW_OFFSET = 18;
 const PREVIEW_MARGIN = 12;
 const COMPACT_VIEW_QUERY = "(max-width: 899px)";
 const RESULT_BATCH_SIZE = 60;
+const COLOR_FILTERS = ["W", "U", "B", "R", "G"];
+const TYPE_FILTERS = ["artifact", "land"];
+const SORT_PARAMETERS = { name: "name", set: "setCode", number: "collectorNumber", quantity: "quantity", language: "language" };
+
+function readUrlFilters() {
+  const params = new URLSearchParams(window.location.search);
+  const order = params.get("o") ?? "";
+  const column = order.replace(/^-/, "");
+  return {
+    query: params.get("q") ?? "",
+    setFilter: params.get("s") ?? "",
+    foilOnly: params.get("f") === "1",
+    cardFilters: new Set([
+      ...[...(params.get("c") ?? "")].filter((filter) => COLOR_FILTERS.includes(filter)),
+      ...(params.get("t") ?? "").split(",").filter((filter) => TYPE_FILTERS.includes(filter)),
+    ]),
+    sort: {
+      column: Object.hasOwn(SORT_PARAMETERS, column) ? SORT_PARAMETERS[column] : "name",
+      direction: order.startsWith("-") ? "desc" : "asc",
+    },
+  };
+}
 
 function preferredAppearance() {
   const savedAppearance = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -140,19 +162,20 @@ function CatalogState({ children, title }) {
 }
 
 function Catalog({ email, searchingCards, tradingCards }) {
+  const [initialFilters] = useState(readUrlFilters);
   const tradingCardKeys = useMemo(() => new Set(tradingCards.map(cardKey)), [tradingCards]);
   const searchingCardKeys = useMemo(() => new Set(searchingCards.map(cardKey)), [searchingCards]);
   const [appearance, setAppearance] = useState(preferredAppearance);
   const [catalogMode, setCatalogMode] = useState(
     () => document.body.dataset.catalogMode ?? "trading",
   );
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialFilters.query);
   const [multipleSearchText, setMultipleSearchText] = useState("");
   const [multipleSearchQueries, setMultipleSearchQueries] = useState(null);
-  const [setFilter, setSetFilter] = useState("");
-  const [foilOnly, setFoilOnly] = useState(false);
-  const [cardFilters, setCardFilters] = useState(new Set());
-  const [sort, setSort] = useState({ column: "name", direction: "asc" });
+  const [setFilter, setSetFilter] = useState(initialFilters.setFilter);
+  const [foilOnly, setFoilOnly] = useState(initialFilters.foilOnly);
+  const [cardFilters, setCardFilters] = useState(initialFilters.cardFilters);
+  const [sort, setSort] = useState(initialFilters.sort);
   const [tradingSelection, setTradingSelection] = useState(
     () => storedSelection(tradingCardKeys, TRADING_SELECTION_STORAGE_KEY),
   );
@@ -216,7 +239,49 @@ function Catalog({ email, searchingCards, tradingCards }) {
     setCopied(false);
     setPreview(null);
     setImagePreviewCard(null);
+    document.title = isSearching ? "Searching — MTG Card List" : "MTG Card List";
+  }, [catalogMode, isSearching]);
+
+  useEffect(() => {
+    function followHistory() {
+      const filters = readUrlFilters();
+      setTour(null);
+      setQuery(filters.query);
+      setSetFilter(filters.setFilter);
+      setFoilOnly(filters.foilOnly);
+      setCardFilters(filters.cardFilters);
+      setSort(filters.sort);
+      const nextMode = window.location.pathname === new URL("searching/", APP_BASE_URL).pathname
+        ? "searching"
+        : "trading";
+      if (catalogMode !== nextMode) {
+        scrollPositionsRef.current[catalogMode] = window.scrollY;
+        pendingScrollModeRef.current = nextMode;
+      }
+      setCatalogMode(nextMode);
+    }
+
+    window.addEventListener("popstate", followHistory);
+    return () => window.removeEventListener("popstate", followHistory);
   }, [catalogMode]);
+
+  useEffect(() => {
+    if (tour) return;
+    const url = new URL(window.location.href);
+    for (const key of ["q", "s", "c", "t", "f", "o"]) url.searchParams.delete(key);
+    if (query) url.searchParams.set("q", query);
+    if (setFilter) url.searchParams.set("s", setFilter);
+    const colors = COLOR_FILTERS.filter((filter) => cardFilters.has(filter)).join("");
+    const types = TYPE_FILTERS.filter((filter) => cardFilters.has(filter)).join(",");
+    if (colors) url.searchParams.set("c", colors);
+    if (types) url.searchParams.set("t", types);
+    if (foilOnly) url.searchParams.set("f", "1");
+    if (sort.column !== "name" || sort.direction !== "asc") {
+      const order = Object.keys(SORT_PARAMETERS).find((key) => SORT_PARAMETERS[key] === sort.column);
+      url.searchParams.set("o", `${sort.direction === "desc" ? "-" : ""}${order}`);
+    }
+    window.history.replaceState(window.history.state, "", url);
+  }, [cardFilters, foilOnly, query, setFilter, sort, tour]);
 
   useEffect(() => {
     setPreview(null);
@@ -365,6 +430,10 @@ function Catalog({ email, searchingCards, tradingCards }) {
     const nextMode = isSearching ? "trading" : "searching";
     scrollPositionsRef.current[catalogMode] = window.scrollY;
     pendingScrollModeRef.current = nextMode;
+    const url = new URL(nextMode === "searching" ? "searching/" : "", APP_BASE_URL);
+    url.search = window.location.search;
+    url.hash = window.location.hash;
+    window.history.pushState(null, "", url);
     setCatalogMode(nextMode);
   }
 

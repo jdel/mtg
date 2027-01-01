@@ -30,6 +30,8 @@ After the GitHub actions has finished running, the page will be available at htt
 
 The Searching view is available directly at https://<username>.github.io/mtg/searching/
 
+Search text, filters, and sorting update the address bar, so you can copy the URL to share the current results. For example, `?q=dragon&s=MH3&c=UG&f=1&o=-quantity` searches for dragons in set MH3 with both blue and green and the foil filter, sorted by quantity descending. Use `c` for colors (`W`, `U`, `B`, `R`, `G`), `t` for comma-separated types (`artifact`, `land`), and `o` for order (`name`, `set`, `number`, `quantity`, `language`); prefix the order with `-` for descending. Default name-ascending order is omitted. Multiple searches are not included in the URL.
+
 On desktop, use the view switch beside the filters to choose between the card list and image grid. The selected view is remembered across visits. The search and filter controls remain visible while scrolling, and Trading and Searching retain independent scroll positions when switching between them.
 
 ## Local development
